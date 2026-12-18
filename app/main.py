@@ -6,7 +6,7 @@ from app.config import settings
 from app.database import initialize_database
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import PlainTextResponse
-
+from app.services.whatsapp import normalize_incoming_messages
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -63,12 +63,23 @@ async def verify_whatsapp_webhook(
 
     return PlainTextResponse(content=hub_challenge)
 
+
+
 @app.post("/webhooks/whatsapp")
 async def receive_whatsapp_webhook(request: Request):
     payload = await request.json()
 
-    print("\n--- WhatsApp Webhook Received ---")
-    print(payload)
-    print("--------------------------------\n")
+    messages = normalize_incoming_messages(payload)
 
-    return {"status": "received"}
+    print("\n--- Normalized WhatsApp Messages ---")
+
+    for message in messages:
+        print(message)
+
+    print("------------------------------------\n")
+
+    return {
+        "status": "received",
+        "messages_processed": len(messages),
+    }
+
