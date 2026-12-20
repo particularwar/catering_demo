@@ -1,5 +1,6 @@
 import sqlite3
 from pathlib import Path
+from datetime import datetime, timezone, timedelta
 
 DB_PATH = Path(__file__).resolve().parent.parent / "cfk.db"
 
@@ -30,6 +31,124 @@ def initialize_database():
             )
         """)
 
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS google_oauth_states (
+                state TEXT PRIMARY KEY,
+                code_verifier TEXT,
+                created_at TEXT NOT NULL
+            )
+        """)
+
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS google_calendar_tokens (
+                client_key TEXT PRIMARY KEY,
+                refresh_token TEXT NOT NULL,
+                scopes TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
+
+        columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(google_oauth_states)"
+            ).fetchall()
+        }
+
+        if "code_verifier" not in columns:
+            connection.execute("""
+                ALTER TABLE google_oauth_states
+                ADD COLUMN code_verifier TEXT
+            """)
+
+
+def save_google_oauth_state(state: str, code_verifier: str):
+    now = datetime.now(timezone.utc)
+
+    with get_connection() as connection:
+        connection.execute(
+            """
+            DELETE FROM google_oauth_states
+            WHERE created_at < ?
+            """,
+            ((now - timedelta(minutes=10)).isoformat(),),
+        )
+
+        connection.execute(
+            """
+            INSERT INTO google_oauth_states
+            (state, code_verifier, created_at)
+            VALUES (?, ?, ?)
+            """,
+            (state, code_verifier, now.isoformat()),
+        )
+
+
+def consume_google_oauth_state(state: str) -> str | None:
+    with get_connection() as connection:
+        row = connection.execute(
+            """
+            SELECT code_verifier, created_at
+            FROM google_oauth_states
+            WHERE state = ?
+            """,
+            (state,),
+        ).fetchone()
+
+        if row is None:
+            return None
+
+        connection.execute(
+            """
+            DELETE FROM google_oauth_states
+            WHERE state = ?
+            """,
+            (state,),
+        )
+
+    created_at = datetime.fromisoformat(row["created_at"])
+    age = datetime.now(timezone.utc) - created_at
+
+    if not timedelta(0) <= age <= timedelta(minutes=10):
+        return None
+
+    return row["code_verifier"]
+
+def save_google_calendar_token(
+    client_key: str,
+    refresh_token: str,
+    scopes: list[str],
+):
+    if not refresh_token:
+        raise ValueError("Refresh token cannot be empty")
+
+    now = datetime.now(timezone.utc).isoformat()
+
+    with get_connection() as connection:
+        connection.execute(
+            """
+            INSERT INTO google_calendar_tokens
+            (client_key, refresh_token, scopes, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(client_key) DO UPDATE SET
+                refresh_token = excluded.refresh_token,
+                scopes = excluded.scopes,
+                updated_at = excluded.updated_at
+            """,
+            (client_key, refresh_token, " ".join(scopes), now),
+        )
+
+
+def get_google_calendar_token(client_key: str):
+    with get_connection() as connection:
+        return connection.execute(
+            """
+            SELECT client_key, refresh_token, scopes, updated_at
+            FROM google_calendar_tokens
+            WHERE client_key = ?
+            """,
+            (client_key,),
+        ).fetchone()
 
 if __name__ == "__main__":
     initialize_database()
