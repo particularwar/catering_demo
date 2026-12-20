@@ -1,11 +1,9 @@
-
 from unittest.mock import MagicMock, patch
 
 from app.services.business_calendar.google_calendar import list_google_calendar_events
 
-
-@patch("app.services.google_calendar.httpx.get")
-@patch("app.services.google_calendar.get_google_calendar_credentials")
+@patch("app.services.business_calendar.google_calendar.httpx.get")
+@patch("app.services.business_calendar.google_calendar.get_google_calendar_credentials")
 def test_list_google_calendar_events(
     mock_get_credentials,
     mock_http_get,
@@ -44,8 +42,8 @@ def test_list_google_calendar_events(
     mock_http_get.assert_called_once()
 
 
-@patch("app.services.google_calendar.httpx.get")
-@patch("app.services.google_calendar.get_google_calendar_credentials")
+@patch("app.services.business_calendar.google_calendar.httpx.get")
+@patch("app.services.business_calendar.google_calendar.get_google_calendar_credentials")
 def test_list_google_calendar_events_handles_pagination(
     mock_get_credentials,
     mock_http_get,

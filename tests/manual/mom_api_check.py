@@ -1,7 +1,8 @@
-
 import asyncio
 
-from app.services.delivery_rules import fetch_mom_public_holidays
+from app.services.business_calendar.MOM_holidays import (
+    fetch_mom_public_holidays,
+)
 
 
 async def main():

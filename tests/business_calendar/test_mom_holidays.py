@@ -2,7 +2,7 @@ from datetime import date
 import httpx
 import pytest
 
-from app.services.delivery_rules import (
+from app.services.business_calendar.MOM_holidays import (
     CalendarDataError,
     fetch_mom_public_holidays,
 )

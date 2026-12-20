@@ -1,14 +1,12 @@
-
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from app.services.business_calendar.google_calendar import get_google_calendar_credentials
 
-
-@patch("app.services.google_calendar.Request")
-@patch("app.services.google_calendar.Credentials")
-@patch("app.services.google_calendar.get_google_calendar_token")
+@patch("app.services.business_calendar.google_calendar.Request")
+@patch("app.services.business_calendar.google_calendar.Credentials")
+@patch("app.services.business_calendar.google_calendar.get_google_calendar_token")
 def test_get_google_calendar_credentials(
     mock_get_token,
     mock_credentials,
@@ -33,7 +31,7 @@ def test_get_google_calendar_credentials(
     assert result is mock_credential_instance
 
 
-@patch("app.services.google_calendar.get_google_calendar_token")
+@patch("app.services.business_calendar.google_calendar.get_google_calendar_token")
 def test_missing_google_calendar_token(mock_get_token):
     mock_get_token.return_value = None
 

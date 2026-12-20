@@ -48,6 +48,42 @@ def initialize_database():
             )
         """)
 
+
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS business_calendar_closures (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                client_key TEXT NOT NULL,
+                closure_date TEXT NOT NULL,
+                name TEXT NOT NULL,
+                UNIQUE(client_key, closure_date, name)
+            )
+        """)
+
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS business_calendar_weekly_rules (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                client_key TEXT NOT NULL,
+                weekday INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
+                name TEXT NOT NULL,
+                effective_start_date TEXT NOT NULL,
+                effective_end_date TEXT,
+                CHECK (
+                    effective_end_date IS NULL
+                    OR effective_end_date >= effective_start_date
+                )
+            )
+        """)
+
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS idx_calendar_closures_client_date
+            ON business_calendar_closures (client_key, closure_date)
+        """)
+
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS idx_calendar_rules_client_weekday
+            ON business_calendar_weekly_rules (client_key, weekday)
+        """)
+
         columns = {
             row["name"]
             for row in connection.execute(

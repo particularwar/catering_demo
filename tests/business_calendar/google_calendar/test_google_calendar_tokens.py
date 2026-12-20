@@ -1,10 +1,8 @@
-
 from app.database import (
     initialize_database,
     save_google_calendar_token,
     get_google_calendar_token,
 )
-
 
 def test_google_calendar_token_can_be_saved_and_retrieved():
     initialize_database()
