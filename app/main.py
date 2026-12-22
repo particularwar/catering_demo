@@ -51,6 +51,8 @@ async def health_check():
         "environment": settings.environment,
     }
 
+# whatsapp
+
 @app.get("/webhooks/whatsapp")
 async def verify_whatsapp_webhook(
     hub_mode: str | None = Query(default=None, alias="hub.mode"),
@@ -80,6 +82,25 @@ async def verify_whatsapp_webhook(
 
     return PlainTextResponse(content=hub_challenge)
 
+@app.post("/webhooks/whatsapp")
+async def receive_whatsapp_webhook(request: Request):
+    payload = await request.json()
+
+    messages = normalize_incoming_messages(payload)
+
+    print("\n--- Normalized WhatsApp Messages ---")
+
+    for message in messages:
+        print(message)
+
+    print("------------------------------------\n")
+
+    return {
+        "status": "received",
+        "messages_processed": len(messages),
+    }
+
+# google calendar
 
 @app.get("/auth/google")
 async def authorize_google_calendar():
@@ -96,7 +117,6 @@ async def authorize_google_calendar():
         url=authorization_url,
         status_code=302,
     )
-
 
 
 @app.get("/auth/google/callback")
@@ -156,25 +176,5 @@ async def google_calendar_callback(
         "message": "Google Calendar credentials saved",
         "client_key": settings.google_calendar_client_key,
         "refresh_token_saved": True,
-    }
-
-
-
-@app.post("/webhooks/whatsapp")
-async def receive_whatsapp_webhook(request: Request):
-    payload = await request.json()
-
-    messages = normalize_incoming_messages(payload)
-
-    print("\n--- Normalized WhatsApp Messages ---")
-
-    for message in messages:
-        print(message)
-
-    print("------------------------------------\n")
-
-    return {
-        "status": "received",
-        "messages_processed": len(messages),
     }
 

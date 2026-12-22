@@ -25,5 +25,5 @@ class DeliveryDetails(BaseModel):
 class CateringOrder(BaseModel):
     customer: CustomerDetails
     package: PackageType
-    headcount: int = Field(gt=0)
+    headcount: int = Field(default=1, gt=0)
     delivery: DeliveryDetails
