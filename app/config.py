@@ -1,6 +1,5 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 class Settings(BaseSettings):
     app_name: str = "CFK Catering API"
     app_version: str = "0.1.0"
@@ -31,10 +30,14 @@ class Settings(BaseSettings):
         "https://data.gov.sg/api/action/datastore_search"
     )
 
+    # OneMap
+    onemap_access_token: str = ""
+    onemap_email: str = ""
+    onemap_password: str = ""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
     )
-
 
 settings = Settings()
