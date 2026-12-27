@@ -1,6 +1,8 @@
 import sqlite3
+import json
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
+from app.models.order import CateringOrder
 
 DB_PATH = Path(__file__).resolve().parent.parent / "cfk.db"
 
@@ -96,6 +98,54 @@ def initialize_database():
                 ALTER TABLE google_oauth_states
                 ADD COLUMN code_verifier TEXT
             """)
+
+def save_order(order_id: str, order: CateringOrder) -> None:
+    """Save or update a catering order."""
+    now = datetime.now(timezone.utc).isoformat()
+    order_data = json.dumps(order.model_dump(mode="json"))
+
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO orders (
+                order_id,
+                phone,
+                order_data,
+                created_at,
+                updated_at
+            )
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(order_id) DO UPDATE SET
+                phone = excluded.phone,
+                order_data = excluded.order_data,
+                updated_at = excluded.updated_at
+            """,
+            (
+                order_id,
+                order.customer.phone,
+                order_data,
+                now,
+                now,
+            ),
+        )
+
+
+def get_order(order_id: str) -> CateringOrder | None:
+    """Retrieve a saved catering order by its ID."""
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT order_data
+            FROM orders
+            WHERE order_id = ?
+            """,
+            (order_id,),
+        ).fetchone()
+
+    if row is None:
+        return None
+
+    return CateringOrder.model_validate_json(row["order_data"])
 
 
 def save_google_oauth_state(state: str, code_verifier: str):

@@ -4,6 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.models.order import (
+    AddressDetails,
     CateringOrder,
     CustomerDetails,
     DeliveryDetails,
@@ -17,9 +18,12 @@ def create_order(**overrides):
         "package": PackageType.SUPER_VALUE,
         "delivery": DeliveryDetails(
             date=date(2027, 1, 15),
-            address="123 Example Road",
+            address=AddressDetails(
             postal_code="123456",
+            block_number="123",
+            road_name="Example Road",
             unit_number="#01-01",
+            ),
         ),
     }
 

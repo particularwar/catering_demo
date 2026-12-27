@@ -3,8 +3,8 @@ import json
 import httpx
 import base64
 
-from app.services.onemap import search_postal_code
-from app.services import onemap
+from app.services.address_handling import onemap
+from app.services.address_handling.onemap import search_postal_code
 
 @pytest.mark.parametrize(
     "postal_code",

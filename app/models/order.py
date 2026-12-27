@@ -15,11 +15,22 @@ class CustomerDetails(BaseModel):
     phone: str
 
 
+class AddressDetails(BaseModel):
+    # General address fields sourced from OneMap
+    postal_code: str
+    block_number: str | None = None
+    road_name: str | None = None
+    building_name: str | None = None
+    full_address: str | None = None
+
+    # Additional details supplied by the customer
+    unit_number: str | None = None
+    additional_details: dict[str, str] = Field(default_factory=dict)
+
+
 class DeliveryDetails(BaseModel):
     date: date
-    address: str
-    postal_code: str
-    unit_number: str
+    address: AddressDetails
 
 
 class CateringOrder(BaseModel):
