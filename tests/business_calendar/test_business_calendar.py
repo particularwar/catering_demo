@@ -242,6 +242,22 @@ def test_duplicate_closures_are_combined(monkeypatch):
     )
     assert closure.source == "sqlite"
 
+    assert len(result.suggested_closure_dates) == 1
+
+    suggestion = result.suggested_closure_dates[0]
+    assert suggestion.date == closure_date
+    assert suggestion.name == "Public Holiday / Kitchen Maintenance"
+    assert suggestion.source == "mom / google"
+
+    assert len(result.non_working_dates) == 1
+
+    closure = result.non_working_dates[0]
+    assert closure.date == closure_date
+    assert closure.name == "Weekly Closure"
+    assert closure.source == "sqlite"
+
+    assert result.is_open_on(closure_date) is False
+
 
 def test_google_failure_returns_partial_results(monkeypatch):
     start = date(2027, 1, 1)
@@ -388,27 +404,50 @@ def test_business_calendar_confirms_closed_date():
 
     assert calendar.is_open_on(date(2027, 1, 15)) is False
 
-def test_suggested_closure_does_not_close_business():
-    calendar = calendar_module.BusinessCalendar(
-        client_key="cfk",
-        start_date=date(2027, 1, 1),
-        end_date=date(2027, 1, 31),
-        non_working_dates=(),
-        source_status={
-            "mom": calendar_module.CalendarSourceStatus("success"),
-            "google": calendar_module.CalendarSourceStatus("success"),
-            "sqlite": calendar_module.CalendarSourceStatus("success"),
-        },
-        suggested_closure_dates=(
-            NonWorkingDate(
-                date(2027, 1, 15),
-                "Public Holiday",
-                "mom",
+def test_mom_suggested_closure_does_not_close_business(monkeypatch):
+    start = date(2027, 1, 1)
+    end = date(2027, 1, 31)
+    holiday_date = date(2027, 1, 15)
+
+    async def fake_mom():
+        return MomHolidayCalendar(
+            holidays=(
+                NonWorkingDate(
+                    holiday_date,
+                    "Public Holiday",
+                    "mom",
+                ),
             ),
-        ),
+            coverage_start=start,
+            coverage_end=end,
+        )
+
+    monkeypatch.setattr(
+        calendar_module,
+        "fetch_mom_public_holidays",
+        fake_mom,
+    )
+    monkeypatch.setattr(
+        calendar_module,
+        "list_google_calendar_events",
+        lambda **kwargs: [],
+    )
+    monkeypatch.setattr(
+        calendar_module,
+        "get_sqlite_closures",
+        lambda *args: (),
     )
 
-    assert calendar.is_open_on(date(2027, 1, 15)) is True
+    result = asyncio.run(
+        calendar_module.get_business_calendar(
+            "cfk", start, end
+        )
+    )
+
+    assert len(result.suggested_closure_dates) == 1
+    assert result.suggested_closure_dates[0].source == "mom"
+    assert result.non_working_dates == ()
+    assert result.is_open_on(holiday_date) is True
 
 
 def test_google_suggested_closure_does_not_close_business(monkeypatch):
