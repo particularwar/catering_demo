@@ -179,7 +179,7 @@ def test_all_sources_succeed(monkeypatch):
     assert result.source_status["mom"].status == "success"
     assert result.source_status["google"].status == "success"
     assert result.source_status["sqlite"].status == "success"
-    assert len(result.non_working_dates) == 1
+    assert len(result.suggested_closure_dates) == 1
 
 
 def test_duplicate_closures_are_combined(monkeypatch):
@@ -238,9 +238,9 @@ def test_duplicate_closures_are_combined(monkeypatch):
 
     assert closure.date == closure_date
     assert closure.name == (
-        "Kitchen Maintenance / Public Holiday / Weekly Closure"
+        "Weekly Closure"
     )
-    assert closure.source == "google / mom / sqlite"
+    assert closure.source == "sqlite"
 
 
 def test_google_failure_returns_partial_results(monkeypatch):
@@ -291,7 +291,7 @@ def test_google_failure_returns_partial_results(monkeypatch):
     assert result.source_status["google"].status == "error"
     assert "Google unavailable" in result.source_status["google"].error
     assert result.source_status["mom"].status == "success"
-    assert len(result.non_working_dates) == 1
+    assert len(result.suggested_closure_dates) == 1
 
 
 def test_incomplete_mom_coverage_marks_result_incomplete(monkeypatch):
@@ -339,7 +339,7 @@ def test_incomplete_mom_coverage_marks_result_incomplete(monkeypatch):
     assert result.source_status["mom"].status == "incomplete"
 
     # Available MOM data is still retained.
-    assert len(result.non_working_dates) == 1
+    assert len(result.suggested_closure_dates) == 1
 
 
 def test_invalid_date_range_is_rejected():
@@ -375,8 +375,8 @@ def test_business_calendar_confirms_closed_date():
         non_working_dates=(
             NonWorkingDate(
                 date(2027, 1, 15),
-                "Public Holiday",
-                "mom",
+                "Weekly Closure",
+                "sqlite",
             ),
         ),
         source_status={
@@ -387,6 +387,75 @@ def test_business_calendar_confirms_closed_date():
     )
 
     assert calendar.is_open_on(date(2027, 1, 15)) is False
+
+def test_suggested_closure_does_not_close_business():
+    calendar = calendar_module.BusinessCalendar(
+        client_key="cfk",
+        start_date=date(2027, 1, 1),
+        end_date=date(2027, 1, 31),
+        non_working_dates=(),
+        source_status={
+            "mom": calendar_module.CalendarSourceStatus("success"),
+            "google": calendar_module.CalendarSourceStatus("success"),
+            "sqlite": calendar_module.CalendarSourceStatus("success"),
+        },
+        suggested_closure_dates=(
+            NonWorkingDate(
+                date(2027, 1, 15),
+                "Public Holiday",
+                "mom",
+            ),
+        ),
+    )
+
+    assert calendar.is_open_on(date(2027, 1, 15)) is True
+
+
+def test_google_suggested_closure_does_not_close_business(monkeypatch):
+    start = date(2027, 1, 1)
+    end = date(2027, 1, 31)
+
+    async def fake_mom():
+        return MomHolidayCalendar(
+            holidays=(),
+            coverage_start=start,
+            coverage_end=end,
+        )
+
+    monkeypatch.setattr(
+        calendar_module,
+        "fetch_mom_public_holidays",
+        fake_mom,
+    )
+
+    monkeypatch.setattr(
+        calendar_module,
+        "list_google_calendar_events",
+        lambda **kwargs: [
+            {
+                "summary": "Kitchen maintenance",
+                "start": {"date": "2027-01-15"},
+                "end": {"date": "2027-01-16"},
+            }
+        ],
+    )
+
+    monkeypatch.setattr(
+        calendar_module,
+        "get_sqlite_closures",
+        lambda *args: (),
+    )
+
+    result = asyncio.run(
+        calendar_module.get_business_calendar(
+            "cfk", start, end
+        )
+    )
+
+    assert len(result.suggested_closure_dates) == 1
+    assert result.suggested_closure_dates[0].source == "google"
+    assert result.is_open_on(date(2027, 1, 15)) is True
+
 
 def test_business_calendar_returns_unknown_when_incomplete():
     calendar = calendar_module.BusinessCalendar(

@@ -33,6 +33,7 @@ class BusinessCalendar:
     end_date: date
     non_working_dates: tuple[NonWorkingDate, ...]
     source_status: dict[str, CalendarSourceStatus]
+    suggested_closure_dates: tuple[NonWorkingDate, ...] = ()
 
     @property
     def is_complete(self) -> bool:
@@ -145,7 +146,8 @@ async def get_business_calendar(
         raise ValueError("Start date must not be after end date.")
 
     source_status = {}
-    all_closures = []
+    suggested_closures = []
+    confirmed_closures = []
 
     # Singapore timezone for Google Calendar boundaries.
     singapore_tz = ZoneInfo("Asia/Singapore")
@@ -178,7 +180,7 @@ async def get_business_calendar(
             if start_date <= holiday.date <= end_date
         )
 
-        all_closures.extend(mom_closures)
+        suggested_closures.extend(mom_closures)
 
         try:
             mom_calendar.require_coverage(start_date, end_date)
@@ -220,7 +222,7 @@ async def get_business_calendar(
             end_date,
         )
 
-        all_closures.extend(google_closures)
+        suggested_closures.extend(google_closures)
 
         source_status["google"] = CalendarSourceStatus(
             status="success",
@@ -243,7 +245,7 @@ async def get_business_calendar(
             end_date,
         )
 
-        all_closures.extend(sqlite_closures)
+        confirmed_closures.extend(sqlite_closures)
 
         source_status["sqlite"] = CalendarSourceStatus(
             status="success",
@@ -259,30 +261,25 @@ async def get_business_calendar(
     # 4. Combine closures by date
     # --------------------------------------------------
 
-    closures_by_date = {}
+    def combine_closures(closures):
+        closures_by_date = {}
 
-    for closure in all_closures:
-        entry = closures_by_date.setdefault(
-            closure.date,
-            {
-                "names": set(),
-                "sources": set(),
-            },
-        )
+        for closure in closures:
+            if closure.date not in closures_by_date:
+                closures_by_date[closure.date] = closure
+            else:
+                existing = closures_by_date[closure.date]
+                closures_by_date[closure.date] = NonWorkingDate(
+                    date=closure.date,
+                    name=f"{existing.name} / {closure.name}",
+                    source=f"{existing.source} / {closure.source}",
+                )
 
-        entry["names"].add(closure.name)
-        entry["sources"].add(closure.source)
+        return tuple(closures_by_date.values())
 
-    combined_closures = tuple(
-        NonWorkingDate(
-            date=closure_date,
-            name=" / ".join(sorted(details["names"])),
-            source=" / ".join(sorted(details["sources"])),
-        )
-        for closure_date, details in sorted(
-            closures_by_date.items()
-        )
-    )
+
+    combined_closures = combine_closures(confirmed_closures)
+    combined_suggestions = combine_closures(suggested_closures)
 
     # --------------------------------------------------
     # 5. Return combined result
@@ -294,4 +291,5 @@ async def get_business_calendar(
         end_date=end_date,
         non_working_dates=combined_closures,
         source_status=source_status,
+        suggested_closure_dates=combined_suggestions,
     )
