@@ -1,6 +1,6 @@
+
 from app.models.order import AddressDetails
-from .onemap import search_postal_code
-# from .address_lookup import lookup_address
+from .address_lookup import lookup_address
 
 
 def _clean(value: str | None) -> str | None:
@@ -29,24 +29,15 @@ async def resolve_address(
     OneMap takes precedence for every general address field it returns.
     Customer-supplied additional details are retained separately.
     """
-    result = await search_postal_code(postal_code)
+    lookup = await lookup_address(postal_code)
 
-    if not isinstance(result, dict):
+    if lookup is None:
         return None
 
-    resolved_postal = _clean(result.get("POSTAL"))
-
-    if resolved_postal is None:
-        return None
-
-    resolved_block = _clean(result.get("BLK_NO")) or _clean(block_number)
-    resolved_road = _clean(result.get("ROAD_NAME")) or _clean(road_name)
-    resolved_building = _clean(result.get("BUILDING")) or _clean(
-        building_name
-    )
-    resolved_full_address = _clean(result.get("ADDRESS")) or _clean(
-        full_address
-    )
+    resolved_block = lookup.block_number or _clean(block_number)
+    resolved_road = lookup.road_name or _clean(road_name)
+    resolved_building = lookup.building_name or _clean(building_name)
+    resolved_full_address = lookup.full_address or _clean(full_address)
 
     # At least one general address detail must be available.
     if not any(
@@ -60,7 +51,7 @@ async def resolve_address(
         return None
 
     return AddressDetails(
-        postal_code=resolved_postal,
+        postal_code=lookup.postal_code,
         block_number=resolved_block,
         road_name=resolved_road,
         building_name=resolved_building,

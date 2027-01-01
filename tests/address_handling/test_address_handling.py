@@ -1,27 +1,30 @@
+
 import pytest
 
 from app.models.order import AddressDetails
-from app.services.address_handling import address_handling, onemap
+from app.services.address_handling import address_handling
 
 
 @pytest.fixture
-def onemap_result():
-    return {
-        "POSTAL": "123456",
-        "BLK_NO": "123",
-        "ROAD_NAME": "EXAMPLE ROAD",
-        "BUILDING": "EXAMPLE BUILDING",
-        "ADDRESS": "123 EXAMPLE ROAD EXAMPLE BUILDING SINGAPORE 123456",
-    }
+def onemap_address():
+    return AddressDetails(
+        postal_code="123456",
+        block_number="123",
+        road_name="EXAMPLE ROAD",
+        building_name="EXAMPLE BUILDING",
+        full_address=(
+            "123 EXAMPLE ROAD EXAMPLE BUILDING SINGAPORE 123456"
+        ),
+    )
 
 
 @pytest.mark.asyncio
-async def test_silent_customer_uses_onemap(monkeypatch, onemap_result):
-    async def fake_search(postal_code):
+async def test_silent_customer_uses_onemap(monkeypatch, onemap_address):
+    async def fake_lookup(postal_code):
         assert postal_code == "123456"
-        return onemap_result
+        return onemap_address
 
-    monkeypatch.setattr(address_handling, "search_postal_code", fake_search)
+    monkeypatch.setattr(address_handling, "lookup_address", fake_lookup)
 
     address = await address_handling.resolve_address("123456")
 
@@ -36,12 +39,12 @@ async def test_silent_customer_uses_onemap(monkeypatch, onemap_result):
 
 @pytest.mark.asyncio
 async def test_onemap_takes_precedence_over_customer_details(
-    monkeypatch, onemap_result
+    monkeypatch, onemap_address
 ):
-    async def fake_search(postal_code):
-        return onemap_result
+    async def fake_lookup(postal_code):
+        return onemap_address
 
-    monkeypatch.setattr(address_handling, "search_postal_code", fake_search)
+    monkeypatch.setattr(address_handling, "lookup_address", fake_lookup)
 
     address = await address_handling.resolve_address(
         "123456",
@@ -54,21 +57,18 @@ async def test_onemap_takes_precedence_over_customer_details(
     assert address.block_number == "123"
     assert address.road_name == "EXAMPLE ROAD"
     assert address.building_name == "EXAMPLE BUILDING"
-    assert address.full_address == onemap_result["ADDRESS"]
+    assert address.full_address == onemap_address.full_address
 
 
 @pytest.mark.asyncio
 async def test_customer_details_fill_missing_onemap_fields(monkeypatch):
-    async def fake_search(postal_code):
-        return {
-            "POSTAL": "123456",
-            "BLK_NO": "123",
-            "ROAD_NAME": "",
-            "BUILDING": "",
-            "ADDRESS": "",
-        }
+    async def fake_lookup(postal_code):
+        return AddressDetails(
+            postal_code="123456",
+            block_number="123",
+        )
 
-    monkeypatch.setattr(address_handling, "search_postal_code", fake_search)
+    monkeypatch.setattr(address_handling, "lookup_address", fake_lookup)
 
     address = await address_handling.resolve_address(
         "123456",
@@ -85,12 +85,12 @@ async def test_customer_details_fill_missing_onemap_fields(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_customer_additional_details_are_preserved(
-    monkeypatch, onemap_result
+    monkeypatch, onemap_address
 ):
-    async def fake_search(postal_code):
-        return onemap_result
+    async def fake_lookup(postal_code):
+        return onemap_address
 
-    monkeypatch.setattr(address_handling, "search_postal_code", fake_search)
+    monkeypatch.setattr(address_handling, "lookup_address", fake_lookup)
 
     address = await address_handling.resolve_address(
         "123456",
@@ -110,15 +110,13 @@ async def test_customer_additional_details_are_preserved(
 
 @pytest.mark.asyncio
 async def test_onemap_returned_postal_code_is_used(monkeypatch):
-    async def fake_search(postal_code):
-        assert postal_code == "123456"
-        return {
-            "POSTAL": "123456",
-            "BLK_NO": "123",
-            "ROAD_NAME": "EXAMPLE ROAD",
-        }
+    async def fake_lookup(postal_code):
+        return AddressDetails(
+            postal_code="123456",
+            block_number="123",
+        )
 
-    monkeypatch.setattr(address_handling, "search_postal_code", fake_search)
+    monkeypatch.setattr(address_handling, "lookup_address", fake_lookup)
 
     address = await address_handling.resolve_address("123456")
 
@@ -127,10 +125,10 @@ async def test_onemap_returned_postal_code_is_used(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_no_onemap_match_returns_none(monkeypatch):
-    async def fake_search(postal_code):
+    async def fake_lookup(postal_code):
         return None
 
-    monkeypatch.setattr(address_handling, "search_postal_code", fake_search)
+    monkeypatch.setattr(address_handling, "lookup_address", fake_lookup)
 
     address = await address_handling.resolve_address("123456")
 
@@ -138,52 +136,28 @@ async def test_no_onemap_match_returns_none(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "result",
-    [
-        {},
-        {"POSTAL": "123456"},
-        {"POSTAL": None, "BLK_NO": "123"},
-        {"POSTAL": "123456", "BLK_NO": "", "ROAD_NAME": "", "BUILDING": "", "ADDRESS": ""},
-        [],
-        "invalid response",
-    ],
-)
-async def test_unusable_onemap_response_returns_none(monkeypatch, result):
-    async def fake_search(postal_code):
-        return result
+async def test_no_general_address_details_returns_none(monkeypatch):
+    async def fake_lookup(postal_code):
+        return AddressDetails(postal_code="123456")
 
-    monkeypatch.setattr(address_handling, "search_postal_code", fake_search)
+    monkeypatch.setattr(address_handling, "lookup_address", fake_lookup)
 
-    address = await address_handling.resolve_address("123456")
+    address = await address_handling.resolve_address(
+        "123456",
+        unit_number="#05-01",
+        additional_details={"landmark": "Near the coffee shop"},
+    )
 
     assert address is None
 
 
 @pytest.mark.asyncio
-async def test_onemap_value_error_propagates(monkeypatch):
-    async def fake_search(postal_code):
+async def test_lookup_errors_propagate(monkeypatch):
+    async def fake_lookup(postal_code):
         raise ValueError("Invalid postal code")
 
-    monkeypatch.setattr(address_handling, "search_postal_code", fake_search)
+    monkeypatch.setattr(address_handling, "lookup_address", fake_lookup)
 
     with pytest.raises(ValueError, match="Invalid postal code"):
         await address_handling.resolve_address("invalid")
 
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "error",
-    [
-        onemap.OneMapAuthenticationError("Authentication failed"),
-        onemap.OneMapAPIError("API request failed"),
-    ],
-)
-async def test_onemap_errors_propagate(monkeypatch, error):
-    async def fake_search(postal_code):
-        raise error
-
-    monkeypatch.setattr(address_handling, "search_postal_code", fake_search)
-
-    with pytest.raises(type(error)):
-        await address_handling.resolve_address("123456")
